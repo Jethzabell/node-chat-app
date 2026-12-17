@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <title>Join | ChatApp</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <link rel="stylesheet" href="/css/styles.css">
 </head>
 
@@ -12,15 +12,15 @@
   <div class="centered-form__form">
     <form action="/chat.html">
       <div class="form-field">
-        <h3>Join a Chat<h3>
+        <h3>Join a Chat</h3>
       </div>
       <div class="form-field">
-        <label>Display name</label>
-        <input type="text" name="name" autofocus/>
+        <label for="name">Display name</label>
+        <input type="text" id="name" name="name" maxlength="40" required autofocus/>
       </div>
       <div class="form-field">
-        <label>Room name</label>
-        <input type="text" name="room"/>
+        <label for="room">Room name</label>
+        <input type="text" id="room" name="room" maxlength="60" required/>
       </div>
       <div class="form-field">
         <button>Join</button>

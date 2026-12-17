@@ -1,67 +1,76 @@
-const path = require('path');
-const http = require('http');
+const path = require('node:path');
+const http = require('node:http');
 const express = require('express');
-const socketIO = require('socket.io');
+const { Server } = require('socket.io');
+const { generateMessage, generateLocationMessage } = require('./utils/message');
+const { Users } = require('./utils/users');
 
-const {generateMessage, generateLocationMessage} = require('./utils/message');
-const {isRealString} = require('./utils/validation');
-const {Users} = require('./utils/users');
+function clean(value, max) {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed && trimmed.length <= max ? trimmed : null;
+}
 
-const publicPath = path.join(__dirname, '../public');
-const port = process.env.PORT || 3000;
-var app = express();
-var server = http.createServer(app);
-var io = socketIO(server);
-var users = new Users();
+function createChatServer() {
+  const app = express();
+  const server = http.createServer(app);
+  const io = new Server(server, { maxHttpBufferSize: 16384 });
+  const users = new Users();
+  app.disable('x-powered-by');
+  app.use(express.static(path.join(__dirname, '../public')));
 
-app.use(express.static(publicPath));
+  const update = (room) => io.to(room).emit('updateUserList', users.getUserList(room));
 
-io.on('connection', (socket) => {
-  console.log('New user connected');
+  io.on('connection', (socket) => {
+    socket.on('join', async (params, ack) => {
+      const reply = typeof ack === 'function' ? ack : () => {};
+      const name = clean(params?.name, 40);
+      const room = clean(params?.room, 60);
+      if (!name || !room) return reply('Enter a name (1–40 chars) and room (1–60 chars).');
+      if (users.getUser(socket.id) || socket.data.joining) return reply('You already joined a room.');
+      socket.data.joining = true;
+      const channel = 'room:' + room;
+      await socket.join(channel);
+      if (!socket.connected) return;
+      users.addUser(socket.id, name, channel);
+      update(channel);
+      socket.emit('newMessage', generateMessage('Admin', 'Welcome to the chat app.'));
+      socket.broadcast.to(channel).emit('newMessage', generateMessage('Admin', name + ' joined.'));
+      reply();
+    });
 
-  socket.on('join', (params, callback) => {
-    if (!isRealString(params.name) || !isRealString(params.room)) {
-      return callback('Name and room name are required.');
-    }
+    socket.on('createMessage', (message, ack) => {
+      const reply = typeof ack === 'function' ? ack : () => {};
+      const user = users.getUser(socket.id);
+      const body = clean(message?.text, 1000);
+      if (!user || !body) return reply('Join a room and enter a message (1–1,000 chars).');
+      io.to(user.room).emit('newMessage', generateMessage(user.name, body));
+      reply();
+    });
 
-    socket.join(params.room);
-    users.removeUser(socket.id);
-    users.addUser(socket.id, params.name, params.room);
+    socket.on('createLocationMessage', (coords) => {
+      const user = users.getUser(socket.id);
+      const { latitude, longitude } = coords || {};
+      if (!user || !Number.isFinite(latitude) || Math.abs(latitude) > 90 ||
+        !Number.isFinite(longitude) || Math.abs(longitude) > 180) return;
+      io.to(user.room).emit('newLocationMessage', generateLocationMessage(user.name, latitude, longitude));
+    });
 
-    io.to(params.room).emit('updateUserList', users.getUserList(params.room));
-    socket.emit('newMessage', generateMessage('Admin', 'Welcome to the chat app'));
-    socket.broadcast.to(params.room).emit('newMessage', generateMessage('Admin', `${params.name} has joined.`));
-    callback();
+    socket.on('disconnect', () => {
+      const user = users.removeUser(socket.id);
+      if (!user) return;
+      update(user.room);
+      io.to(user.room).emit('newMessage', generateMessage('Admin', user.name + ' left.'));
+    });
   });
+  return { server, io };
+}
 
-  socket.on('createMessage', (message, callback) => {
-    var user = users.getUser(socket.id);
+if (require.main === module) {
+  const { server } = createChatServer();
+  const port = Number(process.env.PORT || 3000);
+  const host = process.env.HOST || '127.0.0.1';
+  server.listen(port, host, () => console.log('Chat listening on http://' + host + ':' + server.address().port));
+}
 
-    if (user && isRealString(message.text)) {
-      io.to(user.room).emit('newMessage', generateMessage(user.name, message.text));
-    }
-
-    callback();
-  });
-
-  socket.on('createLocationMessage', (coords) => {
-    var user = users.getUser(socket.id);
-
-    if (user) {
-      io.to(user.room).emit('newLocationMessage', generateLocationMessage(user.name, coords.latitude, coords.longitude));  
-    }
-  });
-
-  socket.on('disconnect', () => {
-    var user = users.removeUser(socket.id);
-
-    if (user) {
-      io.to(user.room).emit('updateUserList', users.getUserList(user.room));
-      io.to(user.room).emit('newMessage', generateMessage('Admin', `${user.name} has left.`));
-    }
-  });
-});
-
-server.listen(port, () => {
-  console.log(`Server is up on ${port}`);
-});
+module.exports = { createChatServer };
