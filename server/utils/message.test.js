@@ -1,4 +1,5 @@
-var expect = require('expect');
+const assert = require('node:assert/strict');
+const { describe, it, beforeEach } = require('node:test');
 
 var {generateMessage, generateLocationMessage} = require('./message');
 
@@ -8,8 +9,8 @@ describe('generateMessage', () => {
     var text = 'Some message';
     var message = generateMessage(from, text);
 
-    expect(message.createdAt).toBeA('number');
-    expect(message).toInclude({from, text});
+    assert.equal(typeof message.createdAt, 'number');
+    assert.deepEqual([message.from, message.text], [from, text]);
   });
 });
 
@@ -21,7 +22,7 @@ describe('generateLocationMessage', () => {
     var url = 'https://www.google.com/maps?q=15,19';
     var message = generateLocationMessage(from, latitude, longitude);
 
-    expect(message.createdAt).toBeA('number');
-    expect(message).toInclude({from, url});
+    assert.equal(typeof message.createdAt, 'number');
+    assert.deepEqual([message.from, message.url], [from, url]);
   });
 });
