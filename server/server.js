@@ -16,6 +16,15 @@ function createChatServer() {
   const server = http.createServer(app);
   const io = new Server(server, { maxHttpBufferSize: 16384 });
   const users = new Users();
+  const history = new Map();
+  const historyLimit = 50;
+  function publish(room, event, payload) {
+    const entries = history.get(room) || [];
+    entries.push({ event, payload });
+    if (entries.length > historyLimit) entries.shift();
+    history.set(room, entries);
+    io.to(room).emit(event, payload);
+  }
   app.disable('x-powered-by');
   app.use(express.static(path.join(__dirname, '../public')));
 
@@ -33,6 +42,7 @@ function createChatServer() {
       await socket.join(channel);
       if (!socket.connected) return;
       users.addUser(socket.id, name, channel);
+      socket.emit('roomHistory', history.get(channel) || []);
       update(channel);
       socket.emit('newMessage', generateMessage('Admin', 'Welcome to the chat app.'));
       socket.broadcast.to(channel).emit('newMessage', generateMessage('Admin', name + ' joined.'));
@@ -44,7 +54,7 @@ function createChatServer() {
       const user = users.getUser(socket.id);
       const body = clean(message?.text, 1000);
       if (!user || !body) return reply('Join a room and enter a message (1–1,000 chars).');
-      io.to(user.room).emit('newMessage', generateMessage(user.name, body));
+      publish(user.room, 'newMessage', generateMessage(user.name, body));
       reply();
     });
 
@@ -59,6 +69,7 @@ function createChatServer() {
     socket.on('disconnect', () => {
       const user = users.removeUser(socket.id);
       if (!user) return;
+      if (users.getUserList(user.room).length === 0) history.delete(user.room);
       update(user.room);
       io.to(user.room).emit('newMessage', generateMessage('Admin', user.name + ' left.'));
     });

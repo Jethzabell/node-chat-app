@@ -13,4 +13,4 @@ Open http://localhost:3000. The server binds to the local machine by default. Se
 
     npm test
 
-This is a learning demo, not private messaging: there are no accounts, room names are not passwords, and chat data is not persisted. Do not expose it directly to the public internet.
+This is a learning demo, not private messaging: there are no accounts, room names are not passwords, and chat data is not persisted. Up to 50 text messages are replayed to new members while the room is occupied; history is cleared when the last member leaves. Shared locations are live-only and are not replayed. Do not expose it directly to the public internet.

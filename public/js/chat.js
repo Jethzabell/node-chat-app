@@ -67,6 +67,14 @@ function appendMessage(message, isLocation) {
   if (atBottom) messages.scrollTop = messages.scrollHeight;
 }
 
+socket.on('roomHistory', (entries) => {
+  messages.replaceChildren();
+  for (const { event, payload } of entries) {
+    if (event === 'newMessage') appendMessage(payload, false);
+  }
+  messages.scrollTop = messages.scrollHeight;
+});
+
 socket.on('newMessage', (message) => appendMessage(message, false));
 socket.on('newLocationMessage', (message) => appendMessage(message, true));
 
